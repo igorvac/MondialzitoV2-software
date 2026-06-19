@@ -11,7 +11,7 @@
  * =========================================================================== */
 "use client";
 
-import type { LeituraTemperatura } from "@/lib/simulador";
+import type { LeituraTemperatura } from "@/lib/tipos";
 
 type Props = {
   leituras: LeituraTemperatura[];

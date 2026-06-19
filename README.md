@@ -1,12 +1,13 @@
 # Mondial C-08 — Interface (software)
 
-Interface web de monitoramento da extração da cafeteira **Mondial C-08**
-(Sprint 3 do projeto). Mostra, em tempo real, a temperatura da resistência, o
-alvo (setpoint) e o estado do relé, com gráfico e histórico.
+Referência técnica da interface web de monitoramento da cafeteira **Mondial
+C-08**. Mostra, em tempo real, a temperatura da resistência, o alvo (setpoint) e
+o estado do relé, com gráfico e histórico, e permite ligar/desligar o
+aquecimento e definir o setpoint.
 
-> Este é o repositório de **software**. O firmware do microcontrolador fica na
-> pasta irmã [`../hardware`](../hardware) (PlatformIO / NodeMCU). Os dois serão
-> versionados em repositórios Git separados.
+> Para o passo a passo de instalação e uso, veja o
+> [README principal](../README.md). O firmware fica em
+> [`../hardware`](../hardware).
 
 ## Stack
 
@@ -15,26 +16,34 @@ alvo (setpoint) e o estado do relé, com gráfico e histórico.
 - Tailwind CSS v4
 - Gráfico em SVG feito à mão (sem biblioteca de charts)
 
-## Dados simulados (por enquanto)
+## Como funciona
 
-Ainda **não há ESP conectado** (falta o cabo micro-USB para gravar o firmware).
-Para conseguir desenvolver a interface, a rota de API
-[`/api/temperatura`](src/app/api/temperatura/route.ts) devolve leituras geradas
-por um **simulador** ([`src/lib/simulador.ts`](src/lib/simulador.ts)) que imita:
+A interface é o "servidor do meio" entre o NodeMCU e o navegador:
 
-- a curva de aquecimento da resistência até o setpoint (~93 °C);
-- o relé (SSR) ligando/desligando com histerese — uma prévia do controle que a
-  Sprint 2 fará com PID;
-- o ruído do ADC.
+- **Telemetria** (NodeMCU → interface): o ESP faz `POST /api/temperatura` com a
+  leitura; o servidor guarda a última leitura em memória.
+- **Controle** (interface → NodeMCU): a tela define setpoint e liga/desliga via
+  `POST /api/controle`; o ESP lê isso com `GET /api/controle`.
+- **Exibição** (navegador → interface): a página faz *polling* de
+  `GET /api/temperatura` e desenha o gráfico.
 
-O **formato JSON** das leituras já é o que o NodeMCU enviará na Sprint 4 (Wi-Fi):
+Formato JSON de uma leitura:
 
 ```json
-{ "timestamp": 1781749277698, "temperaturaC": 24.9, "setpointC": 93, "releLigado": true }
+{
+  "timestamp": 1781749277698,
+  "temperaturaC": 92.4,
+  "setpointC": 93,
+  "sistemaLigado": true,
+  "releLigado": true,
+  "fonte": "esp"
+}
 ```
 
-Assim, quando o hardware estiver pronto, basta trocar a fonte dos dados — a
-interface continua igual.
+O campo `fonte` indica a origem: `"esp"` (NodeMCU real) ou `"simulador"`. Quando
+o ESP está **offline**, o servidor cai automaticamente para um **simulador** de
+*fallback*, para a interface continuar funcionando sem hardware. A tela mostra
+"● NodeMCU conectado" ou "● dados simulados (ESP offline)".
 
 ## Rodar em desenvolvimento
 
@@ -43,8 +52,8 @@ npm install      # primeira vez
 npm run dev      # http://localhost:3000
 ```
 
-A página faz *polling* em `/api/temperatura` a cada **500 ms** (a mesma cadência
-do firmware da Sprint 1).
+O Next.js também mostra um endereço **Network:** — é por ele que o NodeMCU
+acessa a interface (precisa bater com o `SERVIDOR_HOST` do firmware).
 
 ## Estrutura
 
@@ -52,12 +61,16 @@ do firmware da Sprint 1).
 software/
 ├── src/
 │   ├── app/
-│   │   ├── page.tsx                  # painel (dashboard)
-│   │   ├── layout.tsx               # layout raiz (pt-BR)
-│   │   └── api/temperatura/route.ts  # API mock (GET leitura atual)
+│   │   ├── page.tsx                    # painel (dashboard)
+│   │   ├── layout.tsx                  # layout raiz (pt-BR)
+│   │   └── api/
+│   │       ├── temperatura/route.ts    # GET leitura / POST do NodeMCU
+│   │       └── controle/route.ts       # GET/POST do controle
 │   ├── components/
-│   │   └── GraficoTemperatura.tsx    # gráfico de linha em SVG
+│   │   └── GraficoTemperatura.tsx      # gráfico de linha em SVG
 │   └── lib/
-│       └── simulador.ts              # simulação da cafeteira + tipos
+│       ├── tipos.ts                    # tipos compartilhados
+│       ├── estado.ts                   # estado do servidor (controle + leitura do ESP)
+│       └── simulador.ts                # simulação de fallback (ESP offline)
 └── README.md
 ```

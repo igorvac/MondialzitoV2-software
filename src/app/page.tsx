@@ -13,7 +13,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import GraficoTemperatura from "@/components/GraficoTemperatura";
-import type { LeituraTemperatura } from "@/lib/simulador";
+import type { LeituraTemperatura } from "@/lib/tipos";
 
 // Intervalo de consulta à API, em ms (padrão = igual ao firmware da Sprint 1).
 const INTERVALO_POLLING_MS = 500;
@@ -62,6 +62,13 @@ export default function Painel() {
         setSistemaLigado(leitura.sistemaLigado);
         // Acrescenta a nova leitura e descarta as mais antigas além do limite.
         setLeituras((anteriores) => {
+          // O ESP envia ~1×/s, mas a UI faz polling mais rápido — então a API
+          // pode devolver a MESMA leitura (mesmo timestamp) várias vezes. Ignora
+          // a repetição para não duplicar pontos nem colidir as keys do React.
+          const ultima = anteriores[anteriores.length - 1];
+          if (ultima && ultima.timestamp === leitura.timestamp) {
+            return anteriores;
+          }
           const proximas = [...anteriores, leitura];
           return proximas.slice(-MAX_LEITURAS);
         });
@@ -297,10 +304,18 @@ export default function Painel() {
           </h2>
           <span
             className={`text-xs font-medium ${
-              conectado ? "text-emerald-600" : "text-red-500"
+              !conectado
+                ? "text-red-500"
+                : atual?.fonte === "esp"
+                  ? "text-emerald-600"
+                  : "text-amber-600"
             }`}
           >
-            {conectado ? "● recebendo dados" : "● sem conexão com a API"}
+            {!conectado
+              ? "● sem conexão com a API"
+              : atual?.fonte === "esp"
+                ? "● NodeMCU conectado"
+                : "● dados simulados (ESP offline)"}
           </span>
         </div>
         <GraficoTemperatura leituras={leituras} setpointC={setpoint} />

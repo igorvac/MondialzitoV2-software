@@ -1,18 +1,46 @@
 /* ===========================================================================
- *  GET /api/temperatura — leitura atual da cafeteira (MOCK)
+ *  /api/temperatura — telemetria da cafeteira
  * ---------------------------------------------------------------------------
- *  A interface faz "polling" nesta rota a cada 500 ms (a mesma cadência do
- *  firmware da Sprint 1) e recebe uma leitura no formato que o ESP usará na
- *  Sprint 4. Hoje os dados vêm do simulador; amanhã virão do ESP via Wi-Fi.
- *
- *  Route Handlers do Next.js (App Router) não são cacheados por padrão, e como
- *  usamos Date.now()/Math.random() a resposta é sempre dinâmica — exatamente o
- *  que queremos para um stream de leituras "ao vivo".
+ *  - GET  : devolve a leitura mais recente. Se o NodeMCU está enviando dados
+ *           (online), devolve a leitura REAL dele; senão, cai para o simulador.
+ *  - POST : o NodeMCU envia uma leitura. Corpo JSON:
+ *             { "temperaturaC": number, "setpointC"?: number,
+ *               "sistemaLigado"?: boolean, "releLigado"?: boolean }
+ *           O servidor carimba o timestamp ao receber.
  * =========================================================================== */
-
 import { proximaLeitura } from "@/lib/simulador";
+import { espOnline, obterLeituraEsp, registrarLeituraEsp } from "@/lib/estado";
 
 export async function GET() {
-  const leitura = proximaLeitura();
+  if (espOnline()) {
+    const leitura = obterLeituraEsp();
+    if (leitura) return Response.json(leitura);
+  }
+  // Fallback: ESP offline → dados simulados.
+  return Response.json(proximaLeitura());
+}
+
+export async function POST(request: Request) {
+  const corpo = (await request.json().catch(() => ({}))) as {
+    temperaturaC?: number;
+    setpointC?: number;
+    sistemaLigado?: boolean;
+    releLigado?: boolean;
+  };
+
+  if (typeof corpo.temperaturaC !== "number" || !Number.isFinite(corpo.temperaturaC)) {
+    return Response.json(
+      { erro: "Campo 'temperaturaC' (number) é obrigatório." },
+      { status: 400 }
+    );
+  }
+
+  const leitura = registrarLeituraEsp({
+    temperaturaC: corpo.temperaturaC,
+    setpointC: corpo.setpointC,
+    sistemaLigado: corpo.sistemaLigado,
+    releLigado: Boolean(corpo.releLigado),
+  });
+
   return Response.json(leitura);
 }
